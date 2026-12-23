@@ -1,0 +1,96 @@
+{
+  "schema": "cfo/v1",
+  "id": "hla-approval-release-order",
+  "objective": "Retrospective check of a decision Homelab Analytics had already taken (commit 859b5fa): may an approval release its Home Assistant action before the proposal is recorded as resolved?",
+  "choices": [
+    "keep-release-first",
+    "resolve-before-release",
+    "disable-release"
+  ],
+  "status_quo": "keep-release-first",
+  "claim": {
+    "id": "hla-approval-single-release",
+    "statement": "Approving one proposal, then retrying after a process exit, releases its action exactly once when the release is made durable before the resolution.",
+    "kind": "requirement",
+    "predicate": "exactly-one-durable-effect-per-logical-job"
+  },
+  "context": {
+    "implementation": "split",
+    "implementation_version": "homelab-analytics@72907936af4830f1eb530e0d7da9497b5ceeabd0",
+    "effect_type": "database-local",
+    "identity": "logical-job-id",
+    "retention_ticks": 1,
+    "replay_window_ticks": 0,
+    "workload": "one-job-serial-replay",
+    "observation_horizon_ticks": 0,
+    "dependencies": {
+      "effect-stand-in": "one effects row stands in for the external Home Assistant call",
+      "completion-stand-in": "the completed row stands in for the proposal status leaving pending",
+      "not-modelled": "the adopted order (resolve, then release) and two resolvers racing"
+    }
+  },
+  "challenges": [
+    "crash-gap",
+    "lost-ack",
+    "expired-identity"
+  ],
+  "experiments": [
+    {
+      "id": "normal",
+      "fault": "none",
+      "delay_ticks": 0,
+      "challenge": "crash-gap",
+      "cost": 1,
+      "outcomes": {
+        "supported": "keep-release-first",
+        "counterexample": "resolve-before-release",
+        "inconclusive": "keep-release-first"
+      },
+      "measurement": {
+        "authority": "sqlite-effects-table",
+        "population": 1,
+        "detection_limit": "every durable row for job-1 at end of schedule"
+      }
+    },
+    {
+      "id": "exit-after-release",
+      "fault": "after_effect",
+      "delay_ticks": 0,
+      "challenge": "crash-gap",
+      "cost": 2,
+      "outcomes": {
+        "supported": "keep-release-first",
+        "counterexample": "resolve-before-release",
+        "inconclusive": "keep-release-first"
+      },
+      "measurement": {
+        "authority": "sqlite-effects-table",
+        "population": 1,
+        "detection_limit": "every durable row for job-1 at end of schedule"
+      }
+    },
+    {
+      "id": "exit-after-resolution",
+      "fault": "after_commit",
+      "delay_ticks": 0,
+      "challenge": "lost-ack",
+      "cost": 2,
+      "outcomes": {
+        "supported": "keep-release-first",
+        "counterexample": "resolve-before-release",
+        "inconclusive": "keep-release-first"
+      },
+      "measurement": {
+        "authority": "sqlite-effects-table",
+        "population": 1,
+        "detection_limit": "every durable row for job-1 at end of schedule"
+      }
+    }
+  ],
+  "recovery": {
+    "abort": "Stop approving proposals; releases already made remain.",
+    "restore_configuration": "Not established by this adapter.",
+    "restore_data": "Not established by this adapter.",
+    "compensate_effects": "Not established; a repeated household action needs its own decision."
+  }
+}
