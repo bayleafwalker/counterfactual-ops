@@ -1,4 +1,10 @@
-FROM python:3.12-slim@sha256:229a2c5bfa27522db7815ea81f9bed70af17ccb9de9fc7ad142b1877b5830d36 AS build
+FROM python:3.12-slim@sha256:229a2c5bfa27522db7815ea81f9bed70af17ccb9de9fc7ad142b1877b5830d36 AS patched-base
+# Debian's fix for CVE-2026-13221, CVE-2026-42496 and CVE-2026-8376.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade perl-base=5.40.1-6+deb13u1 \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM patched-base AS build
 
 ARG CFO_SOURCE_REVISION
 WORKDIR /build
@@ -6,7 +12,7 @@ COPY . .
 RUN python scripts/build_source_manifest.py --root . --revision "${CFO_SOURCE_REVISION}" \
     && python -m pip wheel --no-cache-dir --no-deps --wheel-dir /wheels .
 
-FROM python:3.12-slim@sha256:229a2c5bfa27522db7815ea81f9bed70af17ccb9de9fc7ad142b1877b5830d36
+FROM patched-base
 
 WORKDIR /app
 COPY --from=build /wheels /wheels
